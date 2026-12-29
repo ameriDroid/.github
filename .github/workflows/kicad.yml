@@ -15,8 +15,8 @@ jobs:
       image: kicad/kicad:10.0.1-full
       options: --user root
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
         with:
           repository: ameriDroid/.github
           ref: main
@@ -26,7 +26,7 @@ jobs:
       - name: Export files
         if: ${{ !cancelled() }}
         run: python3 .ci/kicad/kicad_ci.py export out
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
           name: boards
@@ -40,7 +40,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: boards
           path: out
