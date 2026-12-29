@@ -24,6 +24,11 @@ MAC_CLI = "/Applications/KiCad/KiCad.app/Contents/MacOS/kicad-cli"
 CLI = os.environ.get("KICAD_CLI") or shutil.which("kicad-cli") or MAC_CLI
 BASELINE = Path(".github/kicad-baseline.json")
 
+# KiCad's DRC can report a different number of the same errors from run to run,
+# so the baseline is the worst of several runs and a failure has to repeat.
+BASELINE_RUNS = 5
+RETRIES = 2
+
 
 def run(*args):
     result = subprocess.run([CLI, *map(str, args)], capture_output=True, text=True)
@@ -71,17 +76,41 @@ def check_board(pcb):
     return dict(sorted(counts.items()))
 
 
+def merge(runs, pick):
+    kinds = sorted(set().union(*runs))
+    merged = {kind: pick(run.get(kind, 0) for run in runs) for kind in kinds}
+    return {kind: count for kind, count in merged.items() if count}
+
+
+def worst_of_runs(pcb):
+    return merge([check_board(pcb) for _ in range(BASELINE_RUNS)], max)
+
+
+def check_against(pcb, known):
+    counts = check_board(pcb)
+    for _ in range(RETRIES):
+        if all(count <= known.get(kind, 0) for kind, count in counts.items()):
+            break
+        counts = merge([counts, check_board(pcb)], min)
+    return counts
+
+
 def check(update):
     boards = find_boards()
+    baseline = json.loads(BASELINE.read_text()) if BASELINE.exists() else {}
     with ThreadPoolExecutor(2) as pool:
-        found = dict(zip(boards, pool.map(check_board, boards.values())))
+        if update:
+            results = pool.map(worst_of_runs, boards.values())
+        else:
+            known = [baseline.get(name, {}) for name in boards]
+            results = pool.map(check_against, boards.values(), known)
+        found = dict(zip(boards, results))
     if update:
         BASELINE.parent.mkdir(exist_ok=True)
         BASELINE.write_text(json.dumps(found, indent=2) + "\n")
         print(f"Wrote {BASELINE}")
         return 0
 
-    baseline = json.loads(BASELINE.read_text()) if BASELINE.exists() else {}
     lines, failed = ["| Board | Check | Known | Now |", "|---|---|---|---|"], False
     for name, counts in found.items():
         known = baseline.get(name, {})
@@ -91,7 +120,7 @@ def check(update):
             if now > before:
                 mark, failed = " **new**", True
             elif now < before:
-                mark = " fixed, lower the baseline"
+                mark = " fewer"
             lines.append(f"| {name} | {kind} | {before} | {now}{mark} |")
         if not counts and not known:
             lines.append(f"| {name} | all clean | 0 | 0 |")

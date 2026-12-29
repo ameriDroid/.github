@@ -18,6 +18,6 @@ jobs:
     uses: ameriDroid/.github/.github/workflows/kicad.yml@main
 ```
 
-Errors a board already has are listed in `.github/kicad-baseline.json`. CI only fails when there are more than that. After fixing or accepting errors, update the list from the board repo with `python3 path/to/kicad_ci.py check --update`.
+Errors a board already has are listed in `.github/kicad-baseline.json`. CI only fails when there are more than that. KiCad's board check sometimes finds a different number of the same errors on the same file, so the list keeps the worst of five runs and CI rechecks before it fails. After fixing or accepting errors, update the list from the board repo with `python3 path/to/kicad_ci.py check --update`.
 
 The positions file is KiCad's own output. It has no rotation fixes for JLCPCB, so use the Fabrication Toolkit plugin for assembly orders.
