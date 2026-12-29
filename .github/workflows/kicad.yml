@@ -1,0 +1,51 @@
+# Shared CI for KiCad board repos. See kicad/README.md.
+name: KiCad
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  boards:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container:
+      image: kicad/kicad:10.0.1-full
+      options: --user root
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: ameriDroid/.github
+          ref: main
+          path: .ci
+      - name: Check schematics and boards
+        run: python3 .ci/kicad/kicad_ci.py check
+      - name: Export files
+        if: ${{ !cancelled() }}
+        run: python3 .ci/kicad/kicad_ci.py export out
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: boards
+          path: out
+          retention-days: 30
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: boards
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: boards
+          path: out
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: find out -type f -print0 | xargs -0 gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "$TAG" --generate-notes
